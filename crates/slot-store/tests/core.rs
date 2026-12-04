@@ -360,3 +360,17 @@ fn native_is_kept_only_while_the_port_is_listed() {
     std::fs::remove_file(d.path().join("Config/native_ports.txt")).unwrap();
     assert_ne!(core_for_platform(d.path(), "Golden Sun", Platform::Gba, Core::Mgba), Core::Native);
 }
+
+#[test]
+fn a_native_ports_cart_starts_on_native() {
+    let d = with_native_port("Golden Sun (Recomp)");
+    assert_eq!(
+        core_for_platform(d.path(), "Golden Sun (Recomp)", Platform::Gba, Core::Mgba),
+        Core::Native
+    );
+    write_selected_core(d.path(), Platform::Gba, "Golden Sun (Recomp)", Core::Gpsp).unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "Golden Sun (Recomp)", Platform::Gba, Core::Mgba),
+        Core::Gpsp
+    );
+}

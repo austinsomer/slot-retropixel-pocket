@@ -130,6 +130,8 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
         .filter(|core| core.runs(platform))
         .filter(|core| !core.is_native() || native_port(root, platform, stem).is_some())
         .unwrap_or_else(|| match platform {
+            // A native port's own cart runs it unless gpSP was picked.
+            _ if native_port(root, platform, stem).is_some() => Core::Native,
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             #[cfg(feature = "nds")]
             Platform::Nds => Core::Dsperate,
