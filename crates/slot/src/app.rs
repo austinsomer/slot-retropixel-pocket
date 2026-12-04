@@ -640,6 +640,10 @@ pub struct App {
     /// A native port's command, set when its cart is inserted: Slot exits and its launcher
     /// runs the command, then starts Slot again.
     handoff: Option<String>,
+    /// The native port command for the cart being inserted; handed off once
+    /// the insert animation finishes.
+    native_pending: Option<String>,
+    handoff_cart: Option<String>,
     edit: Option<crate::editing::Edit>,
     picking_faces: Option<[[(TexId, u32); 8]; 2]>,
     heading_face: Option<(TexId, u32, u32)>,
@@ -1179,6 +1183,8 @@ impl App {
             repair_faces: Vec::new(),
             core_picker: None,
             handoff: None,
+            native_pending: None,
+            handoff_cart: None,
             edit: None,
             picking_faces: None,
             heading_face: None,
@@ -1432,6 +1438,11 @@ impl App {
         if let Some(stem) = self.loading.as_ref().and_then(LoadingMark::left) {
             return self.start_after_a_crash(&stem);
         }
+        if let Some(stem) = take_native_return() {
+            if self.start_ejecting(&stem) {
+                return;
+            }
+        }
         let seated = if self.single_cart() {
             Some((self.shelf_at, 0))
         } else {
@@ -1463,6 +1474,26 @@ impl App {
                 self.name_pending = true;
             }
         }
+    }
+
+    /// Back from a native port: start with its cart in the slot and eject it,
+    /// as leaving a core-run game does.
+    fn start_ejecting(&mut self, stem: &str) -> bool {
+        let Some((at, i)) = self.seat_of(stem, None) else {
+            return false;
+        };
+        self.shelf_at = at;
+        self.shelf_mut().select(i);
+        let Some(platform) = self.shelf().carts.get(i).map(|c| c.platform) else {
+            return false;
+        };
+        eprintln!("slot: launch: {stem} came back from its native port");
+        self.seated_platform = Some(platform);
+        self.phase = Phase::Ejecting {
+            cart: stem.to_owned(),
+            t: 0.0,
+        };
+        true
     }
 
     fn start_after_a_crash(&mut self, stem: &str) {
@@ -5137,6 +5168,10 @@ impl App {
         self.relaunching
     }
 
+    pub fn handoff_cart(&self) -> Option<&str> {
+        self.handoff_cart.as_deref()
+    }
+
     pub fn handoff(&self) -> Option<&str> {
         self.handoff.as_deref()
     }
@@ -7450,6 +7485,18 @@ impl App {
                 _ => clicks.0,
             });
         }
+        let next = match next {
+            // A native port takes over once the cart is seated: hand off
+            // instead of playing, so the shelf never records it as running.
+            Some(Phase::Playing { cart }) if self.native_pending.is_some() => {
+                let command = self.native_pending.take().unwrap_or_default();
+                eprintln!("slot: launch: {cart} hands off to {command}");
+                self.handoff = Some(command);
+                self.handoff_cart = Some(cart);
+                None
+            }
+            next => next,
+        };
         if let Some(phase) = next {
             if matches!(self.phase, Phase::Ejecting { .. }) && self.two_panels && self.ds_seated() {
                 self.ds_landed = Some(self.clock);
@@ -10802,11 +10849,9 @@ impl App {
         }) else {
             return;
         };
-        if let Some(command) = self.native_handoff(&cart, platform) {
-            eprintln!("slot: launch: {cart} hands off to {command}");
+        self.native_pending = self.native_handoff(&cart, platform);
+        if self.native_pending.is_some() {
             self.remember_shelf();
-            self.handoff = Some(command);
-            return;
         }
         self.seated_platform = Some(platform);
         eprintln!(
@@ -10818,7 +10863,7 @@ impl App {
         self.refused_from = None;
         self.sunlight_manual = None;
         self.stop_romm();
-        if let Some(mark) = &self.loading {
+        if let (Some(mark), None) = (&self.loading, &self.native_pending) {
             mark.set(&cart);
             self.marked = true;
             self.playing_since = None;
@@ -10830,6 +10875,11 @@ impl App {
             resumed: false,
             clean,
         };
+    }
+
+    /// The inserted cart runs a native port once the insert animation ends.
+    pub fn is_native_pending(&self) -> bool {
+        self.native_pending.is_some()
     }
 
     /// The native port to run for this cart, when its picked core is Native.
@@ -16505,4 +16555,19 @@ pub fn bezel_hole(rgba: &[u8], (w, h): (u32, u32)) -> Option<[f32; 4]> {
         }
     }
     (x1 > x0 && y1 > y0).then(|| [x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32])
+}
+
+/// `$SLOT_RUN/native_return` names the cart whose native port just ran.
+pub fn native_return_path() -> std::path::PathBuf {
+    std::env::var_os("SLOT_RUN")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/run/slot"))
+        .join("native_return")
+}
+
+fn take_native_return() -> Option<String> {
+    let path = native_return_path();
+    let stem = std::fs::read_to_string(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    Some(stem.trim().to_owned()).filter(|s| !s.is_empty())
 }

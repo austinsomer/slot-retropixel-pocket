@@ -561,6 +561,11 @@ impl Session {
             Phase::Inserting { cart, .. } => cart.clone(),
             _ => return,
         };
+        if self.app.is_native_pending() {
+            // A native port runs after the animation; no core to load.
+            self.app.on_core_ready();
+            return;
+        }
         if self.emu.is_none() && self.opening.is_none() {
             let (_, serial) = self.app.link_mode(&stem);
             self.spawn_core(&stem, serial);

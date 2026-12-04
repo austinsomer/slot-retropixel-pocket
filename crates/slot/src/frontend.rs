@@ -1629,6 +1629,12 @@ impl Frontend {
         if let Err(e) = slot_store::atomic_write(&run.join("handoff"), command.as_bytes()) {
             eprintln!("slot: handoff: {e}");
         }
+        if let Some(cart) = self.session.app().handoff_cart() {
+            let back = crate::app::native_return_path();
+            if let Err(e) = slot_store::atomic_write(&back, cart.as_bytes()) {
+                eprintln!("slot: handoff: {e}");
+            }
+        }
         self.session.close_audio();
         self.stop();
     }
