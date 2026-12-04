@@ -37,10 +37,12 @@ A cart can also run as a native port (a recompiled build of the game) instead of
 `Config/native_ports.txt` lists them, one `stem = command` per line, for example
 `Golden Sun (Recomp) = /storage/gsrecomp/slot-run.sh` (a copy of the ROM under its own stem,
 with its own label, so it sits on the shelf as a separate cart). A listed cart starts on
-**Native**; its core picker (Start) offers Native in place of mGBA, next to gpSP. Inserting the cart with Native picked makes Slot write
-the command to `$SLOT_RUN/handoff` and exit; `pocket-boot.sh` runs it, logs to `Logs/native.log`,
-and starts Slot again when it exits, back on the same cart. The port quits on its own (Golden Sun:
-hold Select+Start for a second).
+**Native**; its core picker (Start) offers Native in place of mGBA, next to gpSP. Inserting the cart
+with Native picked plays the usual insert animation, then Slot writes the command to
+`$SLOT_RUN/handoff` (and the cart to `$SLOT_RUN/native_return`) and exits; `pocket-boot.sh` runs
+it, logs to `Logs/native.log`, and starts Slot again when it exits, which ejects the same cart as
+leaving a core-run game does. The port quits on its own (Golden Sun: the menu key, i.e. a push of
+the brightness rocker, and it resumes where it left off on the next insert).
 
 ## Getting back to the stock menu
 
