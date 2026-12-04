@@ -25,9 +25,23 @@ now=$(cut -d. -f1 /proc/uptime)
 recent=$(awk -v n="$now" '$1 > n - 30' "$RUN/fails" 2>/dev/null | wc -l)
 [ "$recent" -ge 3 ] && stock "Slot failed $recent times in 30 s"
 
-log "slot"
-"$ROOT/System/launch-pocket.sh"
-code=$?
-log "slot exited $code"
+# A cart with a native port (Config/native_ports.txt, the "Native" core) makes Slot write the
+# port's command to $RUN/handoff and exit; run it, then start Slot again.
+while :; do
+	log "slot"
+	rm -f "$RUN/handoff"
+	"$ROOT/System/launch-pocket.sh"
+	code=$?
+	log "slot exited $code"
+	if [ "$code" = 0 ] && [ -s "$RUN/handoff" ]; then
+		cmd=$(cat "$RUN/handoff")
+		rm -f "$RUN/handoff"
+		log "native: $cmd"
+		sh -c "$cmd" >> "$ROOT/Logs/native.log" 2>&1
+		log "native exited $?"
+		continue
+	fi
+	break
+done
 [ "$code" = 0 ] || echo "$now" >> "$RUN/fails"
 exit "$code"

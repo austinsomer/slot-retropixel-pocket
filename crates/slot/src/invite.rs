@@ -43,6 +43,7 @@ fn core_byte(core: Core) -> u8 {
         Core::Gambatte => 3,
         #[cfg(feature = "nds")]
         Core::Dsperate => 0,
+        Core::Native => 0,
     }
 }
 

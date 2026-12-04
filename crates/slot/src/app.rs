@@ -637,6 +637,9 @@ pub struct App {
     shutdown_faces: Vec<(TexId, u32, u32)>,
     repair_faces: Vec<(TexId, u32, u32)>,
     core_picker: Option<CorePicker>,
+    /// A native port's command, set when its cart is inserted: Slot exits and its launcher
+    /// runs the command, then starts Slot again.
+    handoff: Option<String>,
     edit: Option<crate::editing::Edit>,
     picking_faces: Option<[[(TexId, u32); 8]; 2]>,
     heading_face: Option<(TexId, u32, u32)>,
@@ -1175,6 +1178,7 @@ impl App {
             shutdown_faces: Vec::new(),
             repair_faces: Vec::new(),
             core_picker: None,
+            handoff: None,
             edit: None,
             picking_faces: None,
             heading_face: None,
@@ -5131,6 +5135,10 @@ impl App {
 
     pub fn relaunching(&self) -> bool {
         self.relaunching
+    }
+
+    pub fn handoff(&self) -> Option<&str> {
+        self.handoff.as_deref()
     }
 
     pub fn restart(&mut self) {
@@ -10794,6 +10802,12 @@ impl App {
         }) else {
             return;
         };
+        if let Some(command) = self.native_handoff(&cart, platform) {
+            eprintln!("slot: launch: {cart} hands off to {command}");
+            self.remember_shelf();
+            self.handoff = Some(command);
+            return;
+        }
         self.seated_platform = Some(platform);
         eprintln!(
             "slot: launch: insert {cart} at {:.1} ms",
@@ -10816,6 +10830,16 @@ impl App {
             resumed: false,
             clean,
         };
+    }
+
+    /// The native port to run for this cart, when its picked core is Native.
+    fn native_handoff(&self, stem: &str, platform: Platform) -> Option<String> {
+        let root = self.root.as_ref()?;
+        let core = slot_store::core_for_platform(root, stem, platform, self.state.gb_core);
+        if !core.is_native() {
+            return None;
+        }
+        slot_store::native_port(root, platform, stem)
     }
 
     pub fn starting_clean(&self) -> bool {
@@ -11053,7 +11077,9 @@ impl App {
         let seat =
             slot_store::core_for_platform(&root, &cart.stem, cart.platform, self.state.gb_core);
         let now = self.now();
-        let mut picker = CorePicker::open(Core::pair(cart.platform), seat, now);
+        let pair = slot_store::pair_for(&root, cart.platform, &cart.stem);
+        let seat = if pair.contains(&seat) { seat } else { pair[1] };
+        let mut picker = CorePicker::open(pair, seat, now);
         if self.core_faces_ready() {
             picker.start(now);
         }

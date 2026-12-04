@@ -404,6 +404,7 @@ impl Blending {
             Core::Mgba | Core::Gpsp | Core::Gambatte => &Blending::ALL,
             #[cfg(feature = "nds")]
             Core::Dsperate => &[Blending::Off],
+            Core::Native => &[Blending::Off],
         }
     }
 

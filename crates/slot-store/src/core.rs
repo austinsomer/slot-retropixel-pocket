@@ -13,13 +13,17 @@ pub enum Core {
     Gambatte,
     #[cfg(feature = "nds")]
     Dsperate,
+    /// A native port (a recompiled game) listed in `Config/native_ports.txt`: Slot hands the
+    /// device to that program instead of running a libretro core.
+    Native,
 }
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 3] = [Core::Mgba, Core::Gpsp, Core::Gambatte];
+    pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Native];
     #[cfg(feature = "nds")]
-    pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Dsperate];
+    pub const ALL: [Core; 5] =
+        [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Dsperate, Core::Native];
 
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -28,6 +32,7 @@ impl Core {
             Core::Gambatte => "gambatte",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
+            Core::Native => "native",
         }
     }
 
@@ -42,6 +47,7 @@ impl Core {
             Core::Gambatte => "Gambatte",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
+            Core::Native => "Native",
         }
     }
 
@@ -52,6 +58,7 @@ impl Core {
             "gambatte" => Some(Core::Gambatte),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
+            "native" => Some(Core::Native),
             _ => None,
         }
     }
@@ -65,7 +72,13 @@ impl Core {
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             #[cfg(feature = "nds")]
             Core::Dsperate => false,
+            // Only for carts with a native port; see `native_port`.
+            Core::Native => platform.hardware() == Platform::Gba,
         }
+    }
+
+    pub fn is_native(self) -> bool {
+        self == Core::Native
     }
 
     pub fn pair(platform: Platform) -> [Core; 2] {
@@ -75,6 +88,28 @@ impl Core {
             #[cfg(feature = "nds")]
             Platform::Nds => [Core::Dsperate, Core::Dsperate],
         }
+    }
+}
+
+/// Native ports: `stem=command` lines. The command is run by Slot's launcher in place of Slot.
+pub const NATIVE_PORTS_FILE: &str = "Config/native_ports.txt";
+
+/// The command of the native port registered for this cart, if any (GBA carts only).
+pub fn native_port(root: &Path, platform: Platform, stem: &str) -> Option<String> {
+    if platform.hardware() != Platform::Gba {
+        return None;
+    }
+    crate::ini::read(root, NATIVE_PORTS_FILE)
+        .remove(stem)
+        .filter(|command| !command.is_empty())
+}
+
+/// The two cores the picker offers for this cart: a cart with a native port offers it in
+/// place of mGBA.
+pub fn pair_for(root: &Path, platform: Platform, stem: &str) -> [Core; 2] {
+    match native_port(root, platform, stem) {
+        Some(_) => [Core::Native, Core::Gpsp],
+        None => Core::pair(platform),
     }
 }
 
@@ -93,6 +128,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
         .as_deref()
         .and_then(Core::parse)
         .filter(|core| core.runs(platform))
+        .filter(|core| !core.is_native() || native_port(root, platform, stem).is_some())
         .unwrap_or_else(|| match platform {
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             #[cfg(feature = "nds")]

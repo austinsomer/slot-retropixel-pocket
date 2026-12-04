@@ -1,4 +1,7 @@
-use slot_store::{core_for_platform, read_selected_cores, write_selected_core, Core, Platform};
+use slot_store::{
+    core_for_platform, native_port, pair_for, read_selected_cores, write_selected_core, Core,
+    Platform,
+};
 use tempfile::tempdir;
 
 fn core_for(root: &std::path::Path, stem: &str) -> Core {
@@ -304,8 +307,8 @@ fn writing_a_core_moves_a_line_without_a_system_onto_one_with() {
 
 #[cfg(not(feature = "nds"))]
 #[test]
-fn the_core_list_has_three_entries() {
-    assert_eq!(Core::ALL.len(), 3);
+fn the_core_list_has_four_entries() {
+    assert_eq!(Core::ALL.len(), 4);
 }
 
 #[cfg(feature = "nds")]
@@ -324,4 +327,36 @@ fn nds_games_always_run_dsperate() {
     assert!(!Core::Dsperate.runs(Platform::Gba));
     assert!(!Core::Mgba.runs(Platform::Nds));
     assert_eq!(Core::parse("dsperate"), Some(Core::Dsperate));
+}
+
+fn with_native_port(stem: &str) -> tempfile::TempDir {
+    let d = tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(
+        d.path().join("Config/native_ports.txt"),
+        format!("{stem} = /storage/gsrecomp/slot-run.sh\n"),
+    )
+    .unwrap();
+    d
+}
+
+#[test]
+fn a_cart_with_a_native_port_offers_it_in_place_of_mgba() {
+    let d = with_native_port("Golden Sun");
+    assert_eq!(pair_for(d.path(), Platform::Gba, "Golden Sun"), [Core::Native, Core::Gpsp]);
+    assert_eq!(pair_for(d.path(), Platform::Gba, "Other"), [Core::Mgba, Core::Gpsp]);
+    assert_eq!(
+        native_port(d.path(), Platform::Gba, "Golden Sun").as_deref(),
+        Some("/storage/gsrecomp/slot-run.sh")
+    );
+    assert_eq!(native_port(d.path(), Platform::Gb, "Golden Sun"), None);
+}
+
+#[test]
+fn native_is_kept_only_while_the_port_is_listed() {
+    let d = with_native_port("Golden Sun");
+    write_selected_core(d.path(), Platform::Gba, "Golden Sun", Core::Native).unwrap();
+    assert_eq!(core_for_platform(d.path(), "Golden Sun", Platform::Gba, Core::Mgba), Core::Native);
+    std::fs::remove_file(d.path().join("Config/native_ports.txt")).unwrap();
+    assert_ne!(core_for_platform(d.path(), "Golden Sun", Platform::Gba, Core::Mgba), Core::Native);
 }

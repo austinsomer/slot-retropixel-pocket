@@ -31,6 +31,16 @@ frontend; the stock OS, Wi-Fi and SSH stay as they are.
 
 Files the firmware owned before are backed up next to them as `*.bak-slot`.
 
+## Native ports
+
+A cart can also run as a native port (a recompiled build of the game) instead of a libretro core.
+`Config/native_ports.txt` lists them, one `stem = command` per line, for example
+`Golden Sun (USA, Europe) = /storage/gsrecomp/slot-run.sh`. For a listed cart the core picker
+(Start) offers **Native** in place of mGBA. Inserting the cart with Native picked makes Slot write
+the command to `$SLOT_RUN/handoff` and exit; `pocket-boot.sh` runs it, logs to `Logs/native.log`,
+and starts Slot again when it exits, back on the same cart. The port quits on its own (Golden Sun:
+hold Select+Start for a second).
+
 ## Getting back to the stock menu
 
 - Hold **Select** while powering on, or

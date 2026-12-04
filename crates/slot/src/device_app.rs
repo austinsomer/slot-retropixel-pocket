@@ -148,6 +148,10 @@ pub fn run() {
             frontend.relaunch();
             return;
         }
+        if frontend.handing_off() {
+            frontend.hand_off();
+            return;
+        }
         if frontend.repairing() {
             frontend.repair();
         }

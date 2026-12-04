@@ -1614,6 +1614,25 @@ impl Frontend {
         self.session.app_mut().repair();
     }
 
+    pub fn handing_off(&self) -> bool {
+        self.session.app().handoff().is_some()
+    }
+
+    /// Leave for a native port: `$SLOT_RUN/handoff` holds its command for the launcher.
+    pub fn hand_off(&mut self) {
+        let Some(command) = self.session.app().handoff().map(str::to_owned) else {
+            return;
+        };
+        let run = std::env::var_os("SLOT_RUN")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("/run/slot"));
+        if let Err(e) = slot_store::atomic_write(&run.join("handoff"), command.as_bytes()) {
+            eprintln!("slot: handoff: {e}");
+        }
+        self.session.close_audio();
+        self.stop();
+    }
+
     pub fn poweroff(&mut self) {
         self.session.close_audio();
         self.session.app_mut().poweroff();
